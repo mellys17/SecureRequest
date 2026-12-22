@@ -14,10 +14,10 @@ def form_context(app):
             yield
 
 
-def test_login_acepta_usuario_valido(app):
+def test_login_acepta_usuario_valido(app, account_password):
     form = LoginForm(formdata=MultiDict({
         "username": "worker_a",
-        "password": "ClaveSegura123"
+        "password": account_password
     }))
     assert form.validate()
 
@@ -39,9 +39,9 @@ def test_decision_form_acepta_datos_validos(app):
     assert form.validate()
 
 
-def test_login_rechaza_usuario_invalido(app):
+def test_login_rechaza_usuario_invalido(app, account_password):
     form = LoginForm(formdata=MultiDict({
         "username": "usuario con espacios",
-        "password": "ClaveSegura123"
+        "password": account_password
     }))
     assert not form.validate()
