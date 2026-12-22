@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      simular_fallo:
+        description: "Simular un fallo para validar las alertas por correo"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -108,3 +114,18 @@ jobs:
             --exit-code 1 \
             --severity CRITICAL,HIGH \
             --ignore-unfixed "$IMAGE"
+  simulacion:
+    name: Simulacion controlada de incidente
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.simular_fallo == true }}
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Generar fallo controlado
+        run: |
+          echo "INC-003: Simulacion controlada de alerta."
+          echo "Severidad simulada: ALTA"
+          echo "Objetivo: Validar notificaciones por correo."
+          echo "Impacto en produccion: NINGUNO"
+          echo "::error title=INC-003::Fallo simulado para validar alertas de monitoreo."
+          exit 1
