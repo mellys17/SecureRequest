@@ -196,19 +196,119 @@ jobs:
           format: spdx-json
           artifact-name: sbom.spdx.json
 
-      - name: Desplegar en Render
-        env:
-          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      - name: Obtener referencia inmutable de la imagen
         run: |
-          if [ -z "$DEPLOY_HOOK" ]; then
-            echo "ERROR: Falta el secreto RENDER_DEPLOY_HOOK"
+          DIGEST_REF=$(docker inspect \
+            --format='{{index .RepoDigests 0}}' "$IMAGE")
+
+          if [[ ! "$DIGEST_REF" =~ @sha256:[a-f0-9]{64}$ ]]; then
+            echo "ERROR: Digest de imagen invalido"
             exit 1
           fi
 
-          IMG_URL=$(jq -rn --arg u "$IMAGE" '$u|@uri')
+          echo "IMAGE_DIGEST=$DIGEST_REF" >> "$GITHUB_ENV"
+          echo "Imagen validada: $DIGEST_REF"
+
+      - name: Actualizar origen persistente en Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+            echo "ERROR: Configuracion de Render incompleta"
+            exit 1
+          fi
+
+          PAYLOAD=$(jq -n --arg image "$IMAGE_DIGEST" \
+            '{image: {name: $image}}')
 
           curl --fail --silent --show-error \
-            -X POST "${DEPLOY_HOOK}&imgURL=${IMG_URL}"
+            --max-time 60 \
+            -X PATCH \
+            "https://api.render.com/v1/services/${RENDER_SERVICE_ID}" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Content-Type: application/json" \
+            --data "$PAYLOAD" \
+            --output /dev/null
+
+          echo "Origen persistente actualizado correctamente"
+
+      - name: Desplegar imagen en Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+
+          RESPONSE=$(curl --fail --silent --show-error \
+            --max-time 60 \
+            -X POST \
+            "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Content-Type: application/json" \
+            --data '{}')
+
+          DEPLOY_ID=$(echo "$RESPONSE" | jq -er '.id')
+
+          echo "RENDER_DEPLOY_ID=$DEPLOY_ID" >> "$GITHUB_ENV"
+          echo "Despliegue solicitado: $DEPLOY_ID"
+
+      - name: Verificar despliegue exitoso en Render
+        timeout-minutes: 12
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+
+          for intento in $(seq 1 40); do
+            RESPONSE=$(curl --fail --silent --show-error \
+              --max-time 15 \
+              "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${RENDER_DEPLOY_ID}" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}")
+
+            STATUS=$(echo "$RESPONSE" | jq -er '.status')
+
+            echo "Intento ${intento}/40 - Estado: ${STATUS}"
+
+            case "$STATUS" in
+              live)
+                echo "Despliegue completado correctamente"
+                exit 0
+                ;;
+              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                echo "ERROR: Despliegue no exitoso"
+                exit 1
+                ;;
+            esac
+
+            sleep 15
+          done
+
+          echo "ERROR: Tiempo de espera agotado"
+          exit 1
+
+      - name: Verificar disponibilidad y seguridad
+        run: |
+          set -euo pipefail
+
+          curl --fail --silent --show-error \
+            --max-time 60 \
+            -D headers.txt \
+            -o health.json \
+            https://securerequest.onrender.com/health
+
+          jq -e '.status == "ok"' health.json
+
+          grep -qi '^referrer-policy: same-origin' headers.txt
+          grep -qi '^strict-transport-security:' headers.txt
+          grep -qi '^content-security-policy:' headers.txt
+          grep -qi '^x-content-type-options: nosniff' headers.txt
+          grep -qi '^x-frame-options: DENY' headers.txt
+
+          echo "Disponibilidad y encabezados de seguridad verificados"
 
       - name: Marcar la imagen en produccion
         run: |
