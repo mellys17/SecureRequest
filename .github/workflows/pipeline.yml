@@ -209,6 +209,34 @@ jobs:
           echo "IMAGE_DIGEST=$DIGEST_REF" >> "$GITHUB_ENV"
           echo "Imagen validada: $DIGEST_REF"
 
+      - name: Validar autenticacion con Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+            echo "ERROR: Credenciales de Render incompletas"
+            exit 1
+          fi
+
+          HTTP_CODE=$(curl --silent --show-error \
+            --max-time 30 \
+            --output /dev/null \
+            --write-out '%{http_code}' \
+            "https://api.render.com/v1/services/${RENDER_SERVICE_ID}" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}")
+
+          echo "Consulta de autenticacion: HTTP ${HTTP_CODE}"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "ERROR: No fue posible consultar el servicio"
+            exit 1
+          fi
+
+          echo "Autenticacion con Render validada"
+
       - name: Actualizar origen persistente en Render
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -225,6 +253,7 @@ jobs:
             '{image: {name: $image}}')
 
           curl --fail --silent --show-error \
+            --write-out 'HTTP %{http_code}\n' \
             --max-time 60 \
             -X PATCH \
             "https://api.render.com/v1/services/${RENDER_SERVICE_ID}" \
