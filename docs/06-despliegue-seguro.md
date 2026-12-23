@@ -313,7 +313,7 @@ Se verificaron las siguientes cabeceras en el entorno de producción:
 | Strict-Transport-Security | `max-age=31536000` | Promover el uso obligatorio de HTTPS. |
 | X-Content-Type-Options | `nosniff` | Evitar la interpretación incorrecta de tipos MIME. |
 | X-Frame-Options | `DENY` | Mitigar ataques de clickjacking. |
-| Referrer-Policy | `no-referrer` | Reducir la divulgación de información mediante referencias HTTP. |
+| Referrer-Policy | `same-origin` | Evitar la divulgación de referencias HTTP hacia dominios externos y mantener la compatibilidad con la validación CSRF mediante HTTPS. |
 | Permissions-Policy | `camera=(), microphone=(), geolocation=()` | Restringir funcionalidades innecesarias del navegador. |
 | Cache-Control | `no-store` | Evitar el almacenamiento en caché de las respuestas verificadas. |
 
