@@ -397,7 +397,63 @@ Estos resultados corresponden a una versión local evaluada durante la preparaci
 
 Los resultados corresponden a las ejecuciones y verificaciones realizadas durante la implementación del proyecto.
 
-## 11. Limitaciones y riesgos residuales
+## 11. Modelo de responsabilidad compartida
+
+El despliegue de SecureRequest en Render se fundamenta en un modelo de responsabilidad compartida, mediante el cual el proveedor de servicios en la nube y el equipo de desarrollo asumen diferentes responsabilidades relacionadas con la seguridad.
+
+Render administra la infraestructura subyacente y los servicios de alojamiento y PostgreSQL administrado. El equipo de SecureRequest es responsable de la seguridad de la aplicación, los datos, las credenciales, las configuraciones y el proceso de despliegue.
+
+### 11.1. Matriz de responsabilidad compartida
+
+| Componente o control | Render (proveedor de nube) | Equipo SecureRequest (cliente) |
+|---|---|---|
+| Seguridad física | Protección de la infraestructura física. | No aplica directamente. |
+| Infraestructura y virtualización | Administración y mantenimiento de la plataforma subyacente. | Selección y configuración de los servicios. |
+| Sistema operativo y contenedores | Administración del entorno de ejecución subyacente. | Actualización y análisis de la imagen base Docker. |
+| Seguridad de la aplicación | Proporcionar el entorno de alojamiento. | Desarrollo seguro, SAST y corrección de vulnerabilidades. |
+| Dependencias de software | No administra las dependencias de la aplicación. | Auditoría mediante pip-audit, Dependabot y Trivy. |
+| Identidades y accesos | Proporcionar mecanismos de acceso a la plataforma. | Gestionar usuarios, roles, permisos y autenticación. |
+| Gestión de secretos | Proporcionar mecanismos de almacenamiento de variables de entorno. | Proteger, rotar y eliminar credenciales innecesarias. |
+| Cifrado en tránsito | Proporcionar HTTPS y soporte TLS. | Configurar conexiones seguras, cookies y cabeceras HTTP. |
+| Seguridad de PostgreSQL | Administrar la infraestructura y el motor de base de datos. | Proteger credenciales, configurar accesos y controlar los datos. |
+| Seguridad de red | Proporcionar mecanismos de conectividad y aislamiento. | Restringir el acceso externo a PostgreSQL. |
+| Pipeline CI/CD | Proporcionar mecanismos de integración para el despliegue. | Configurar GitHub Actions y ejecutar controles de seguridad. |
+| Despliegue de contenedores | Ejecutar las imágenes y administrar el alojamiento. | Publicar imágenes verificadas mediante digest SHA-256. |
+| Monitoreo y registros | Proporcionar registros y métricas de la plataforma. | Monitorear disponibilidad, seguridad y actividades sospechosas. |
+| Respuesta a incidentes | Gestionar incidentes de la infraestructura del proveedor. | Identificar, contener, corregir y documentar incidentes de la aplicación. |
+| Respaldo y recuperación | Proporcionar capacidades según el plan contratado. | Definir políticas de respaldo, retención y recuperación. |
+| Privacidad y cumplimiento | Cumplir las obligaciones aplicables al proveedor. | Proteger los datos y cumplir las obligaciones de la aplicación. |
+
+### 11.2. Controles implementados por SecureRequest
+
+Como parte de las responsabilidades asumidas por el equipo de desarrollo, se implementaron los siguientes controles:
+
+- Análisis estático mediante SonarQube Cloud.
+- Detección de secretos mediante Gitleaks.
+- Auditoría de dependencias mediante pip-audit.
+- Análisis de imágenes Docker mediante Trivy.
+- Ejecución del contenedor con un usuario sin privilegios de administrador.
+- Restricción del acceso externo a PostgreSQL.
+- Gestión segura de secretos en GitHub Actions y Render.
+- Despliegue automatizado mediante la API REST de Render.
+- Referencias inmutables de imágenes mediante digest SHA-256.
+- Protección de comunicaciones mediante HTTPS y TLS.
+- Cabeceras de seguridad HTTP y cookies seguras.
+- Control de acceso basado en roles.
+- Monitoreo automatizado de disponibilidad y seguridad.
+- Simulación y documentación de incidentes de seguridad.
+
+### 11.3. Consideraciones del modelo
+
+El uso de servicios administrados no elimina las responsabilidades de seguridad del equipo de desarrollo. La protección de la aplicación, sus usuarios, sus credenciales y los datos procesados continúa siendo responsabilidad de SecureRequest.
+
+Las capacidades de disponibilidad, respaldo y recuperación dependen del plan contratado en Render. No se presupone la existencia de garantías de alta disponibilidad ni de mecanismos de recuperación que no hayan sido verificados.
+
+La restricción explícita del entorno production de GitHub a la rama main permanece pendiente de configuración por parte de un administrador del repositorio. Actualmente, el workflow limita la publicación y el despliegue a eventos push sobre main.
+
+Este modelo permite delimitar las responsabilidades de ambas partes y fortalecer la gestión de riesgos asociados al despliegue de SecureRequest en la nube.
+
+## 12. Limitaciones y riesgos residuales
 
 A pesar de los controles implementados, se identifican las siguientes limitaciones:
 
@@ -414,7 +470,7 @@ A pesar de los controles implementados, se identifican las siguientes limitacion
 
 La instancia gratuita de PostgreSQL presenta una fecha de expiración indicada por Render para el 20 de enero de 2027. Esta condición debe considerarse para garantizar la continuidad del entorno académico.
 
-## 12. Conclusiones
+## 13. Conclusiones
 
 La implementación del Check 6 permitió establecer un proceso de despliegue automatizado que integra controles de seguridad desde la construcción del software hasta su ejecución en un entorno accesible mediante HTTPS.
 
@@ -426,7 +482,7 @@ Las verificaciones realizadas demostraron la disponibilidad de la aplicación, e
 
 Finalmente, se reconoce que la seguridad constituye un proceso continuo. Los riesgos residuales identificados requieren actividades periódicas de monitoreo, actualización de componentes, gestión de vulnerabilidades y respuesta a incidentes, las cuales se desarrollan en el Check 7.
 
-## 13. Referencias técnicas
+## 14. Referencias técnicas
 
 - OWASP Application Security Verification Standard (ASVS): https://owasp.org/www-project-application-security-verification-standard/
 - NIST Secure Software Development Framework (SSDF): https://csrc.nist.gov/pubs/sp/800/218/final
