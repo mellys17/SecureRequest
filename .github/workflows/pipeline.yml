@@ -229,21 +229,18 @@ jobs:
             exit 1
           fi
 
-          HTTP_CODE=$(curl --silent --show-error \
+          RESPONSE=$(curl --fail --silent --show-error \
             --max-time 30 \
-            --output /dev/null \
-            --write-out '%{http_code}' \
             "https://api.render.com/v1/services/${RENDER_SERVICE_ID}" \
             -H "Authorization: Bearer ${RENDER_API_KEY}")
 
-          echo "Consulta de autenticacion: HTTP ${HTTP_CODE}"
+          OWNER_ID=$(echo "$RESPONSE" | jq -er \
+            '.ownerId | strings | select(length > 0)')
 
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "ERROR: No fue posible consultar el servicio"
-            exit 1
-          fi
+          echo "RENDER_OWNER_ID=$OWNER_ID" >> "$GITHUB_ENV"
 
           echo "Autenticacion con Render validada"
+          echo "Propietario del servicio identificado correctamente"
 
       - name: Actualizar origen persistente en Render
         env:
@@ -252,25 +249,36 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+          if [ -z "$RENDER_API_KEY" ] || \
+             [ -z "$RENDER_SERVICE_ID" ] || \
+             [ -z "${RENDER_OWNER_ID:-}" ] || \
+             [ -z "${IMAGE_DIGEST:-}" ]; then
             echo "ERROR: Configuracion de Render incompleta"
             exit 1
           fi
 
-          PAYLOAD=$(jq -n --arg image "$IMAGE_DIGEST" \
-            '{image: {name: $image}}')
+          PAYLOAD=$(jq -n \
+            --arg owner "$RENDER_OWNER_ID" \
+            --arg image "$IMAGE_DIGEST" \
+            '{image: {ownerId: $owner, imagePath: $image}}')
 
-          curl --fail --silent --show-error \
-            --write-out 'HTTP %{http_code}\n' \
+          RESPONSE=$(curl --fail --silent --show-error \
             --max-time 60 \
             -X PATCH \
             "https://api.render.com/v1/services/${RENDER_SERVICE_ID}" \
             -H "Authorization: Bearer ${RENDER_API_KEY}" \
             -H "Content-Type: application/json" \
-            --data "$PAYLOAD" \
-            --output /dev/null
+            --data "$PAYLOAD")
+
+          CONFIGURED_IMAGE=$(echo "$RESPONSE" | jq -er '.imagePath')
+
+          if [ "$CONFIGURED_IMAGE" != "$IMAGE_DIGEST" ]; then
+            echo "ERROR: La imagen configurada no coincide"
+            exit 1
+          fi
 
           echo "Origen persistente actualizado correctamente"
+          echo "Referencia inmutable verificada: $CONFIGURED_IMAGE"
 
       - name: Desplegar imagen en Render
         env:
