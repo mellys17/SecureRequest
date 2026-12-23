@@ -198,13 +198,21 @@ jobs:
 
       - name: Obtener referencia inmutable de la imagen
         run: |
-          DIGEST_REF=$(docker inspect \
-            --format='{{index .RepoDigests 0}}' "$IMAGE")
+          set -euo pipefail
 
-          if [[ ! "$DIGEST_REF" =~ @sha256:[a-f0-9]{64}$ ]]; then
+          REPOSITORY="${IMAGE%:*}"
+
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE" \
+            --format '{{json .Manifest}}' | jq -er '.digest')
+
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
             echo "ERROR: Digest de imagen invalido"
             exit 1
           fi
+
+          DIGEST_REF="${REPOSITORY}@${DIGEST}"
+
+          docker buildx imagetools inspect "$DIGEST_REF" > /dev/null
 
           echo "IMAGE_DIGEST=$DIGEST_REF" >> "$GITHUB_ENV"
           echo "Imagen validada: $DIGEST_REF"
